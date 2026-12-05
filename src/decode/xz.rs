@@ -5,7 +5,6 @@ use crate::decode::util;
 use crate::error;
 use crate::xz::crc::{CRC32, CRC64};
 use crate::xz::{footer, header, CheckMethod, StreamFlags};
-use byteorder::{BigEndian, LittleEndian, ReadBytesExt};
 use std::io;
 use std::io::Read;
 
@@ -25,7 +24,7 @@ where
     let mut records: Vec<Record> = vec![];
     let index_size = loop {
         let mut count_input = util::CountBufRead::new(input);
-        let header_size = count_input.read_u8()?;
+        let header_size = count_input.read_le()?;
         lzma_info!("XZ block header_size byte: 0x{:02x}", header_size);
 
         if header_size == 0 {
@@ -44,11 +43,11 @@ where
         )?;
     };
 
-    let crc32 = input.read_u32::<LittleEndian>()?;
+    let crc32 = input.read_le::<u32>()?;
     let mut digest = CRC32.digest();
     {
         let mut digested = util::CrcDigestRead::new(input, &mut digest);
-        let backward_size = digested.read_u32::<LittleEndian>()?;
+        let backward_size = digested.read_le::<u32>()?;
         if index_size as u32 != (backward_size + 1) << 2 {
             return Err(error::Error::XzError(format!(
                 "Invalid index size: expected {} but got {}",
@@ -58,7 +57,7 @@ where
         }
 
         let stream_flags = {
-            let field = digested.read_u16::<BigEndian>()?;
+            let field = digested.read_be::<u16>()?;
             StreamFlags::parse(field)?
         };
 
@@ -147,7 +146,7 @@ where
     {
         let mut digested = util::CrcDigestRead::new(count_input, &mut digest);
         for _ in 0..padding_size {
-            let byte = digested.read_u8()?;
+            let byte = digested.read_le::<u8>()?;
             if byte != 0 {
                 return Err(error::Error::XzError(
                     "Invalid index padding, must be null bytes".to_string(),
@@ -159,7 +158,7 @@ where
     let digest_crc32 = digest.finalize();
     lzma_info!("XZ index checking digest 0x{:08x}", digest_crc32);
 
-    let crc32 = count_input.read_u32::<LittleEndian>()?;
+    let crc32 = count_input.read_le::<u32>()?;
     if crc32 != digest_crc32 {
         return Err(error::Error::XzError(format!(
             "Invalid index CRC32: expected 0x{:08x} but got 0x{:08x}",
@@ -214,7 +213,7 @@ where
         read_block_header(&mut digested, header_size)?
     };
 
-    let crc32 = count_input.read_u32::<LittleEndian>()?;
+    let crc32 = count_input.read_le::<u32>()?;
     let digest_crc32 = digest.finalize();
     if crc32 != digest_crc32 {
         return Err(error::Error::XzError(format!(
@@ -270,7 +269,7 @@ where
         check_method
     );
     for _ in 0..padding_size {
-        let byte = count_input.read_u8()?;
+        let byte = count_input.read_le::<u8>()?;
         if byte != 0 {
             return Err(error::Error::XzError(
                 "Invalid block padding, must be null bytes".to_string(),
@@ -303,7 +302,7 @@ where
     match check_method {
         CheckMethod::None => (),
         CheckMethod::Crc32 => {
-            let crc32 = input.read_u32::<LittleEndian>()?;
+            let crc32 = input.read_le::<u32>()?;
             let digest_crc32 = CRC32.checksum(buf);
             if crc32 != digest_crc32 {
                 return Err(error::Error::XzError(format!(
@@ -313,7 +312,7 @@ where
             }
         }
         CheckMethod::Crc64 => {
-            let crc64 = input.read_u64::<LittleEndian>()?;
+            let crc64 = input.read_le::<u64>()?;
             let digest_crc64 = CRC64.checksum(buf);
             if crc64 != digest_crc64 {
                 return Err(error::Error::XzError(format!(
@@ -357,7 +356,7 @@ fn read_block_header<R>(input: &mut R, header_size: u64) -> error::Result<BlockH
 where
     R: io::BufRead,
 {
-    let flags = input.read_u8()?;
+    let flags = input.read_le::<u8>()?;
     let num_filters = (flags & 0x03) + 1;
     let reserved = flags & 0x3C;
     let has_packed_size = flags & 0x40 != 0;
@@ -451,7 +450,7 @@ where
 {
     let mut result = 0;
     for i in 0..9 {
-        let byte = input.read_u8()?;
+        let byte = input.read_le::<u8>()?;
         result ^= ((byte & 0x7F) as u64) << (i * 7);
         if (byte & 0x80) == 0 {
             return Ok(result);

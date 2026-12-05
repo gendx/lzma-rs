@@ -1,7 +1,6 @@
 use crate::decode::util;
 use crate::error;
 use crate::util::const_assert;
-use byteorder::{BigEndian, ReadBytesExt};
 use std::io;
 
 pub struct RangeDecoder<'a, R>
@@ -23,8 +22,8 @@ where
             range: 0xFFFF_FFFF,
             code: 0,
         };
-        let _ = dec.stream.read_u8()?;
-        dec.code = dec.stream.read_u32::<BigEndian>()?;
+        let _ = dec.stream.read_le::<u8>()?;
+        dec.code = dec.stream.read_be::<u32>()?;
         lzma_debug!("0 {{ range: {:08x}, code: {:08x} }}", dec.range, dec.code);
         Ok(dec)
     }
@@ -61,7 +60,7 @@ where
         lzma_trace!("  {{ range: {:08x}, code: {:08x} }}", self.range, self.code);
         if self.range < 0x0100_0000 {
             self.range <<= 8;
-            self.code = (self.code << 8) ^ (self.stream.read_u8()? as u32);
+            self.code = (self.code << 8) ^ (self.stream.read_le::<u8>()? as u32);
 
             lzma_debug!("+ {{ range: {:08x}, code: {:08x} }}", self.range, self.code);
         }
