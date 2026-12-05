@@ -1,4 +1,3 @@
-use byteorder::WriteBytesExt;
 use std::io;
 
 #[cfg(test)]
@@ -37,7 +36,7 @@ where
             let mut tmp = self.cache;
             loop {
                 let byte = tmp.wrapping_add((self.low >> 32) as u8);
-                self.stream.write_u8(byte)?;
+                self.stream.write_all(&[byte])?;
                 lzma_debug!("> byte: {:02x}", byte);
                 tmp = 0xFF;
                 self.cachesz -= 1;

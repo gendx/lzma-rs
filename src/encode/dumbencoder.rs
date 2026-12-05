@@ -1,6 +1,5 @@
 use crate::compress::{Options, UnpackedSize};
 use crate::encode::rangecoder;
-use byteorder::{LittleEndian, WriteBytesExt};
 use std::io;
 
 pub struct Encoder<'a, W>
@@ -22,16 +21,16 @@ where
     W: io::Write,
 {
     pub fn from_stream(stream: &'a mut W, options: &Options) -> io::Result<Self> {
-        let dict_size = 0x0080_0000;
+        let dict_size: u32 = 0x0080_0000;
 
         // Properties
         let props = (LC + 9 * (LP + 5 * PB)) as u8;
         lzma_info!("Properties {{ lc: {}, lp: {}, pb: {} }}", LC, LP, PB);
-        stream.write_u8(props)?;
+        stream.write_all(&[props])?;
 
         // Dictionary
         lzma_info!("Dict size: {}", dict_size);
-        stream.write_u32::<LittleEndian>(dict_size)?;
+        stream.write_all(&dict_size.to_le_bytes())?;
 
         // Unpacked size
         match &options.unpacked_size {
@@ -46,7 +45,7 @@ where
                         *x
                     }
                 };
-                stream.write_u64::<LittleEndian>(value)?;
+                stream.write_all(&value.to_le_bytes())?;
             }
             UnpackedSize::SkipWritingToHeader => {}
         };
