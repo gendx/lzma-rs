@@ -1,10 +1,11 @@
 //! XZ header.
 
+use std::io::Read;
+
 use crate::decode::util;
 use crate::error;
 use crate::xz::crc::CRC32;
 use crate::xz::StreamFlags;
-use byteorder::{BigEndian, LittleEndian, ReadBytesExt};
 
 /// File format magic header signature, see sect. 2.1.1.1.
 pub(crate) const XZ_MAGIC: &[u8] = &[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00];
@@ -31,11 +32,11 @@ impl StreamHeader {
         let (flags, digested) = {
             let mut digest = CRC32.digest();
             let mut digest_rd = util::CrcDigestRead::new(input, &mut digest);
-            let flags = digest_rd.read_u16::<BigEndian>()?;
+            let flags = digest_rd.read_be::<u16>()?;
             (flags, digest.finalize())
         };
 
-        let crc32 = input.read_u32::<LittleEndian>()?;
+        let crc32 = input.read_le::<u32>()?;
         if crc32 != digested {
             return Err(error::Error::XzError(format!(
                 "Invalid header CRC32: expected 0x{:08x} but got 0x{:08x}",

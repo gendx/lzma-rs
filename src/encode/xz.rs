@@ -2,7 +2,6 @@ use crate::decode;
 use crate::encode::{lzma2, util};
 use crate::xz::crc::CRC32;
 use crate::xz::{footer, header, CheckMethod, StreamFlags};
-use byteorder::{LittleEndian, WriteBytesExt};
 use std::io;
 use std::io::Write;
 
@@ -39,7 +38,7 @@ where
         stream_flags.serialize(&mut digested)?;
     }
     let crc32 = digest.finalize();
-    output.write_u32::<LittleEndian>(crc32)?;
+    output.write_all(&crc32.to_le_bytes())?;
     Ok(())
 }
 
@@ -53,11 +52,11 @@ where
         let mut digested = util::CrcDigestWrite::new(&mut footer_buf, &mut digest);
 
         let backward_size = (index_size >> 2) - 1;
-        digested.write_u32::<LittleEndian>(backward_size as u32)?;
+        digested.write_all(&(backward_size as u32).to_le_bytes())?;
         stream_flags.serialize(&mut digested)?;
     }
     let crc32 = digest.finalize();
-    output.write_u32::<LittleEndian>(crc32)?;
+    output.write_all(&crc32.to_le_bytes())?;
     output.write_all(footer_buf.as_slice())?;
 
     output.write_all(footer::XZ_MAGIC_FOOTER)?;
@@ -77,20 +76,18 @@ where
         {
             let mut digested = util::CrcDigestWrite::new(&mut count_output, &mut digest);
             let header_size = 8;
-            digested.write_u8((header_size >> 2) as u8)?;
-            let flags = 0x00; // 1 filter, no (un)packed size provided
-            digested.write_u8(flags)?;
-            let filter_id = 0x21; // LZMA2
-            digested.write_u8(filter_id)?;
-            let size_of_properties = 1;
-            digested.write_u8(size_of_properties)?;
-            let properties = 22; // TODO
-            digested.write_u8(properties)?;
-            let padding = [0, 0, 0];
-            digested.write_all(&padding)?;
+            let buffer = [
+            	(header_size >> 2) as u8,
+             	0x00, // flags - 1 filter, no (un)packed size provided
+              	0x21, // filter_id - LZMA2
+               	1, // size_of_properties
+                22, // properties - TODO
+                0, 0, 0 // padding
+            ];
+            digested.write_all(&buffer)?;
         }
         let crc32 = digest.finalize();
-        count_output.write_u32::<LittleEndian>(crc32)?;
+        count_output.write_all(&crc32.to_le_bytes())?;
 
         // Block
         let mut count_input = decode::util::CountBufRead::new(input);
@@ -120,7 +117,7 @@ where
     let mut digest = CRC32.digest();
     {
         let mut digested = util::CrcDigestWrite::new(&mut count_output, &mut digest);
-        digested.write_u8(0)?; // No more block
+        digested.write_all(&[0])?; // No more block
         let num_records = 1;
         write_multibyte(&mut digested, num_records)?;
 
@@ -138,7 +135,7 @@ where
     }
 
     let crc32 = digest.finalize();
-    count_output.write_u32::<LittleEndian>(crc32)?;
+    count_output.write(&crc32.to_le_bytes())?;
 
     Ok(count_output.count())
 }
@@ -151,10 +148,10 @@ where
         let byte = (value & 0x7F) as u8;
         value >>= 7;
         if value == 0 {
-            output.write_u8(byte)?;
+            output.write_all(&[byte])?;
             break;
         } else {
-            output.write_u8(0x80 | byte)?;
+            output.write_all(&[0x80 | byte])?;
         }
     }
 

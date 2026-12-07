@@ -2,7 +2,6 @@ use crate::decode::lzbuffer::LzBuffer;
 use crate::decode::lzma::{DecoderState, LzmaProperties};
 use crate::decode::{lzbuffer, rangecoder};
 use crate::error;
-use byteorder::{BigEndian, ReadBytesExt};
 use std::io;
 use std::io::Read;
 
@@ -57,7 +56,7 @@ impl Lzma2Decoder {
         let mut accum = lzbuffer::LzAccumBuffer::from_stream(output, usize::MAX);
 
         loop {
-            let status = input.read_u8().map_err(|e| {
+            let status = input.read_le::<u8>().map_err(|e| {
                 error::Error::LzmaError(format!("LZMA2 expected new status: {}", e))
             })?;
 
@@ -126,12 +125,12 @@ impl Lzma2Decoder {
         }
 
         let unpacked_size = input
-            .read_u16::<BigEndian>()
+            .read_be::<u16>()
             .map_err(|e| error::Error::LzmaError(format!("LZMA2 expected unpacked size: {}", e)))?;
         let unpacked_size = ((((status & 0x1F) as u64) << 16) | (unpacked_size as u64)) + 1;
 
         let packed_size = input
-            .read_u16::<BigEndian>()
+            .read_be::<u16>()
             .map_err(|e| error::Error::LzmaError(format!("LZMA2 expected packed size: {}", e)))?;
         let packed_size = (packed_size as u64) + 1;
 
@@ -150,7 +149,7 @@ impl Lzma2Decoder {
 
         if reset_state {
             let new_props = if reset_props {
-                let props = input.read_u8().map_err(|e| {
+                let props = input.read_le::<u8>().map_err(|e| {
                     error::Error::LzmaError(format!("LZMA2 expected new properties: {}", e))
                 })?;
 
@@ -202,7 +201,7 @@ impl Lzma2Decoder {
         W: io::Write,
     {
         let unpacked_size = input
-            .read_u16::<BigEndian>()
+            .read_be::<u16>()
             .map_err(|e| error::Error::LzmaError(format!("LZMA2 expected unpacked size: {}", e)))?;
         let unpacked_size = (unpacked_size as usize) + 1;
 

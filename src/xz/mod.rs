@@ -84,13 +84,12 @@ impl From<CheckMethod> for u8 {
 #[cfg(test)]
 mod test {
     use super::*;
-    use byteorder::{BigEndian, ReadBytesExt};
-    use std::io::{Seek, SeekFrom};
+    use std::io::{Read, Seek, SeekFrom};
 
     #[test]
     fn test_checkmethod_roundtrip() {
         let mut count_valid = 0;
-        for input in 0..std::u8::MAX {
+        for input in 0..u8::MAX {
             if let Ok(check) = CheckMethod::try_from(input) {
                 let output: u8 = check.into();
                 assert_eq!(input, output);
@@ -111,7 +110,7 @@ mod test {
         assert_eq!(len, 2);
 
         cursor.seek(SeekFrom::Start(0)).unwrap();
-        let field = cursor.read_u16::<BigEndian>().unwrap();
+        let field = cursor.read_be::<u16>().unwrap();
         let output = StreamFlags::parse(field).unwrap();
         assert_eq!(input, output);
     }

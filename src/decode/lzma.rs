@@ -3,7 +3,6 @@ use crate::decode::rangecoder::{BitTree, LenDecoder, RangeDecoder};
 use crate::decompress::{Options, UnpackedSize};
 use crate::error;
 use crate::util::vec2d::Vec2D;
-use byteorder::{LittleEndian, ReadBytesExt};
 use std::io;
 
 /// Maximum input data that can be processed in one iteration.
@@ -98,7 +97,7 @@ impl LzmaParams {
         R: io::BufRead,
     {
         // Properties
-        let props = input.read_u8().map_err(error::Error::HeaderTooShort)?;
+        let props = input.read_le::<u8>().map_err(error::Error::HeaderTooShort)?;
 
         let mut pb = props as u32;
         if pb >= 225 {
@@ -117,7 +116,7 @@ impl LzmaParams {
 
         // Dictionary
         let dict_size_provided = input
-            .read_u32::<LittleEndian>()
+            .read_le::<u32>()
             .map_err(error::Error::HeaderTooShort)?;
         let dict_size = if dict_size_provided < 0x1000 {
             0x1000
@@ -131,7 +130,7 @@ impl LzmaParams {
         let unpacked_size: Option<u64> = match options.unpacked_size {
             UnpackedSize::ReadFromHeader => {
                 let unpacked_size_provided = input
-                    .read_u64::<LittleEndian>()
+                    .read_le::<u64>()
                     .map_err(error::Error::HeaderTooShort)?;
                 let marker_mandatory: bool = unpacked_size_provided == 0xFFFF_FFFF_FFFF_FFFF;
                 if marker_mandatory {
@@ -142,7 +141,7 @@ impl LzmaParams {
             }
             UnpackedSize::ReadHeaderButUseProvided(x) => {
                 input
-                    .read_u64::<LittleEndian>()
+                    .read_le::<u64>()
                     .map_err(error::Error::HeaderTooShort)?;
                 x
             }

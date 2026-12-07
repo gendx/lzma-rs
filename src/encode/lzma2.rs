@@ -1,4 +1,3 @@
-use byteorder::{BigEndian, WriteBytesExt};
 use std::io;
 
 pub fn encode_stream<R, W>(input: &mut R, output: &mut W) -> io::Result<()>
@@ -11,14 +10,14 @@ where
         let n = input.read(&mut buf)?;
         if n == 0 {
             // status = EOF
-            output.write_u8(0)?;
+            output.write_all(&[0])?;
             break;
         }
 
         // status = uncompressed reset dict
-        output.write_u8(1)?;
+        output.write_all(&[1])?;
         // unpacked size
-        output.write_u16::<BigEndian>((n - 1) as u16)?;
+        output.write_all(&((n - 1) as u16).to_be_bytes())?;
         // contents
         output.write_all(&buf[..n])?;
     }

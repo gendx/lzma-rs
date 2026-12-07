@@ -4,6 +4,8 @@
 #![deny(missing_debug_implementations)]
 #![forbid(unsafe_code)]
 
+#![feature(read_le)]
+
 #[macro_use]
 mod macros;
 
