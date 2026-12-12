@@ -647,3 +647,92 @@ impl LzmaDecoder {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::UnpackedSize::*;
+    use super::*;
+
+    fn header(props: u8, dict: u32, size: u64) -> [u8; 13] {
+        let mut b = [props; 13];
+        b[1..5].copy_from_slice(&dict.to_le_bytes());
+        b[5..13].copy_from_slice(&size.to_le_bytes());
+        b
+    }
+
+    fn parse(data: &[u8], unpacked_size: UnpackedSize) -> (error::Result<LzmaParams>, u64) {
+        let (mut cur, mut opts) = (io::Cursor::new(data), Options::default());
+        opts.unpacked_size = unpacked_size;
+        let res = LzmaParams::read_header(&mut cur, &opts);
+        (res, cur.position())
+    }
+
+    #[test]
+    fn read_header_properties_bounds() {
+        for (props, exp) in [(0u8, (0, 0, 0)), (224, (8, 4, 4))] {
+            let (Ok(p), pos) = parse(&header(props, 0x1000, 0), ReadFromHeader) else {
+                panic!("expected Ok")
+            };
+            assert_eq!(
+                ((p.properties.lc, p.properties.lp, p.properties.pb), pos),
+                (exp, 13)
+            );
+        }
+        for bad in [225u8, 255] {
+            assert!(matches!(
+                parse(&header(bad, 0x1000, 0), ReadFromHeader).0,
+                Err(error::Error::LzmaError(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn read_header_dict_clamping() {
+        for (raw, exp) in [
+            (0u32, 0x1000u32),
+            (0x0fff, 0x1000),
+            (0x1000, 0x1000),
+            (0x2000, 0x2000),
+        ] {
+            let (Ok(p), pos) = parse(&header(0, raw, 0), ReadFromHeader) else {
+                panic!("expected Ok")
+            };
+            assert_eq!((p.dict_size, pos), (exp, 13));
+        }
+    }
+
+    #[test]
+    fn read_header_unpacked_size_modes() {
+        let (full, unk) = (header(0, 0x1000, 1234), header(0, 0x1000, u64::MAX));
+        for (slice, mode, exp, consumed) in [
+            (&unk[..], ReadFromHeader, None, 13),
+            (&full[..], ReadFromHeader, Some(1234), 13),
+            (&full[..], ReadHeaderButUseProvided(Some(77)), Some(77), 13),
+            (&full[..], ReadHeaderButUseProvided(None), None, 13),
+            (&full[..], UseProvided(Some(42)), Some(42), 5),
+            (&full[..5], UseProvided(None), None, 5),
+        ] {
+            let (Ok(p), pos) = parse(slice, mode) else {
+                panic!("expected Ok")
+            };
+            assert_eq!((p.unpacked_size, pos), (exp, consumed));
+        }
+    }
+
+    #[test]
+    fn read_header_truncated() {
+        let full = header(0, 0x1000, 0);
+        for (len, mode) in [
+            (0, ReadFromHeader),
+            (4, ReadFromHeader),
+            (4, UseProvided(Some(1))),
+            (12, ReadFromHeader),
+            (12, ReadHeaderButUseProvided(Some(1))),
+        ] {
+            assert!(matches!(
+                parse(&full[..len], mode).0,
+                Err(error::Error::HeaderTooShort(_))
+            ));
+        }
+    }
+}
